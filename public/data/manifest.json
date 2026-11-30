@@ -1,31 +1,31 @@
 {
   "version": 1,
-  "generatedAt": "2026-11-29T09:23:18.965Z",
+  "generatedAt": "2026-11-30T09:51:58.850Z",
   "datasets": {
     "civil": {
       "label": "민방위 대피시설",
       "path": "/data/civil/{city}.json",
       "sourceUrl": "https://www.data.go.kr/data/15155067/openapi.do",
       "apiUrl": "https://apis.data.go.kr/1741000/civil_defense_shelter_info/info",
-      "sourceDate": "2026-11-22",
+      "sourceDate": "2026-11-28",
       "sourceDateLabel": "원본 행 최신 갱신일",
       "sourceDateSource": "원본 행 날짜 필드 최신값",
-      "generatedAt": "2026-11-23T08:56:41.351Z",
+      "generatedAt": "2026-11-30T09:51:58.850Z",
       "maxAgeDays": 14,
       "coverageScope": "supported-cities",
       "supportedCityCount": 9,
       "completenessStatus": "scoped",
-      "total": 8138,
-      "upstreamTotal": 18860,
-      "uniqueUpstreamTotal": 18860,
-      "activeUpstreamTotal": 17248,
+      "total": 8137,
+      "upstreamTotal": 18861,
+      "uniqueUpstreamTotal": 18861,
+      "activeUpstreamTotal": 17249,
       "latestStatusCounts": {
-        "사용중": 17248,
-        "사용중지": 1596,
-        "일시중지": 16
+        "사용중": 17249,
+        "사용중지": 1597,
+        "일시중지": 15
       },
       "cities": {
-        "seoul": 2902,
+        "seoul": 2901,
         "busan": 1318,
         "daegu": 777,
         "incheon": 795,
