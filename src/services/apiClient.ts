@@ -5,7 +5,7 @@
  * 프론트엔드에는 API 키가 존재하지 않습니다.
  */
 
-import { createStore, del, get, keys, set } from 'idb-keyval';
+import { createStore, delMany, entries, get, set, update } from 'idb-keyval';
 import { z } from 'zod';
 import { reportClientError } from './telemetry';
 import { API_BASE, workerHeaders } from './apiConfig';
@@ -89,7 +89,7 @@ export interface ApiFetchOptions<T = unknown> {
    * 네트워크 실패 시 만료 캐시를 폴백으로 보여줄 수 있는 최대 나이(ms).
    * 이보다 오래된 캐시는 폴백하지 않고 일반 오류를 던진다.
    * 응급실 병상·재난문자처럼 오래된 값이 위험을 부르는 데이터에 지정한다.
-   * 미지정 시 기존 동작(나이 제한 없음)을 유지한다.
+   * 미지정 시 cacheTtlMs를 사용한다.
    */
   maxStaleMs?: number;
 }
@@ -453,7 +453,7 @@ function isCacheItem(value: unknown): value is CacheItem {
   if (!value || typeof value !== 'object') return false;
   const item = value as Partial<CacheItem>;
   return item.version === CACHE_VERSION
-    && typeof item.cachedAt === 'number'
+    && typeof item.cachedAt === 'number' && Number.isFinite(item.cachedAt)
     && 'data' in item;
 }
 
@@ -485,7 +485,7 @@ function saveToLocalStorage(storageKey: string, item: CacheItem): void {
     if (!isQuotaExceededError(error)) return;
 
     try {
-      evictOldestLocalStorageItems();
+      evictOldestLocalStorageItems(storageKey);
       localStorage.setItem(storageKey, JSON.stringify(item));
     } catch {
       // Best-effort cache only.
@@ -493,12 +493,12 @@ function saveToLocalStorage(storageKey: string, item: CacheItem): void {
   }
 }
 
-function evictOldestLocalStorageItems(): void {
+function evictOldestLocalStorageItems(protectedKey: string): void {
   const entries: { key: string; cachedAt: number }[] = [];
 
   for (let i = 0; i < localStorage.length; i++) {
     const key = localStorage.key(i);
-    if (!key?.startsWith(CACHE_PREFIX)) continue;
+    if (!key?.startsWith(CACHE_PREFIX) || key === protectedKey) continue;
     const item = getLocalStorageItem(key);
     if (item) entries.push({ key, cachedAt: item.cachedAt });
   }
@@ -508,83 +508,75 @@ function evictOldestLocalStorageItems(): void {
   entries.slice(0, removeCount).forEach(entry => localStorage.removeItem(entry.key));
 }
 
-async function evictOldestIndexedDbItems(): Promise<void> {
-  const allKeys = await keys(cacheStore);
-  const cacheKeys = allKeys.filter((key): key is string => typeof key === 'string' && key.startsWith(CACHE_PREFIX));
-  const entries = await Promise.all(cacheKeys.map(async key => {
-    const item = await get<unknown>(key, cacheStore).catch(() => null);
-    return isCacheItem(item) ? { key, cachedAt: item.cachedAt } : null;
-  }));
-  const validEntries = entries.filter((entry): entry is { key: string; cachedAt: number } => entry !== null);
-
-  validEntries.sort((a, b) => a.cachedAt - b.cachedAt);
-  const removeCount = Math.max(1, Math.ceil(validEntries.length * CACHE_EVICT_RATIO));
-  await Promise.all(validEntries.slice(0, removeCount).map(entry => del(entry.key, cacheStore)));
+async function evictOldestIndexedDbItems(protectedKey: string, isCurrent: () => boolean): Promise<void> {
+  const candidates: { key: string; cachedAt: number }[] = [];
+  for (const [key, item] of await entries<IDBValidKey, unknown>(cacheStore)) {
+    if (typeof key === 'string' && key !== protectedKey && key.startsWith(CACHE_PREFIX) && isCacheItem(item)) {
+      candidates.push({ key, cachedAt: item.cachedAt });
+    }
+  }
+  candidates.sort((a, b) => a.cachedAt - b.cachedAt);
+  const removeCount = Math.ceil(candidates.length * CACHE_EVICT_RATIO);
+  if (removeCount && isCurrent()) await delMany(candidates.slice(0, removeCount).map(entry => entry.key), cacheStore);
 }
 
 function isFresh(item: CacheItem, ttlMs?: number): boolean {
   return !ttlMs || Date.now() - item.cachedAt <= ttlMs;
 }
 
-async function saveCacheItem(storageKey: string, item: CacheItem): Promise<void> {
+function removeLocalCopy(storageKey: string, cachedAt: number): void {
   try {
-    await set(storageKey, item, cacheStore);
-    try {
-      localStorage.removeItem(storageKey);
-    } catch {
-      // Old localStorage migration cleanup is best-effort.
-    }
-    return;
-  } catch (error) {
-    if (isQuotaExceededError(error)) {
-      try {
-        await evictOldestIndexedDbItems();
-        await set(storageKey, item, cacheStore);
-        return;
-      } catch {
-        // Fall through to localStorage fallback.
-      }
-    }
-  }
-
-  saveToLocalStorage(storageKey, item);
+    const local = getLocalStorageItem(storageKey);
+    if (local && local.cachedAt <= cachedAt) localStorage.removeItem(storageKey);
+  } catch { /* localStorage may be unavailable */ }
 }
 
-async function saveToCache(key: string, data: unknown): Promise<void> {
+async function saveToCache(key: string, data: unknown, isCurrent: () => boolean): Promise<void> {
   const storageKey = localStorageKey(key);
   const item: CacheItem = { version: CACHE_VERSION, cachedAt: Date.now(), data };
-  await saveCacheItem(storageKey, item);
-}
-
-async function getFromCache(key: string, ttlMs?: number): Promise<{ data: unknown; cachedAt: number } | null> {
-  const storageKey = localStorageKey(key);
-
   try {
-    const item = await get<unknown>(storageKey, cacheStore);
-    if (isCacheItem(item)) {
-      if (isFresh(item, ttlMs)) return { data: item.data, cachedAt: item.cachedAt };
-      return null;
+    try {
+      await set(storageKey, item, cacheStore);
+    } catch (error) {
+      if (!isCurrent()) return;
+      if (!isQuotaExceededError(error)) throw error;
+      await evictOldestIndexedDbItems(storageKey, isCurrent);
+      if (!isCurrent()) return;
+      await set(storageKey, item, cacheStore);
     }
-    if (item !== undefined) await del(storageKey, cacheStore);
+    if (isCurrent()) removeLocalCopy(storageKey, item.cachedAt);
   } catch {
-    // IndexedDB can be unavailable in private/restricted contexts; try legacy fallback.
+    if (isCurrent()) saveToLocalStorage(storageKey, item);
   }
-
-  const legacyItem = getLocalStorageItem(storageKey);
-  if (!legacyItem) return null;
-
-  void saveCacheItem(storageKey, legacyItem);
-  try {
-    localStorage.removeItem(storageKey);
-  } catch {
-    // Migration cleanup is best-effort.
-  }
-
-  if (isFresh(legacyItem, ttlMs)) return { data: legacyItem.data, cachedAt: legacyItem.cachedAt };
-  return null;
 }
 
-const inFlightRequests = new Map<string, Promise<unknown>>();
+async function getFromCache(key: string, ttlMs?: number): Promise<CacheItem | null> {
+  const storageKey = localStorageKey(key);
+  let indexed: unknown;
+  let canMigrate = true;
+  try { indexed = await get<unknown>(storageKey, cacheStore); } catch { canMigrate = false; }
+  const local = getLocalStorageItem(storageKey);
+  if (isCacheItem(indexed) && (!local || indexed.cachedAt > local.cachedAt)) {
+    return isFresh(indexed, ttlMs) ? indexed : null;
+  }
+  if (!local) return null;
+
+  if (canMigrate && !isCacheItem(indexed)) {
+    // 구버전 저장본을 옮기는 사이에 들어온 새 응답을 같은 트랜잭션에서 확인한다.
+    void update<unknown>(storageKey, current =>
+      isCacheItem(current) && current.cachedAt >= local.cachedAt ? current : local, cacheStore,
+    ).then(() => removeLocalCopy(storageKey, local.cachedAt)).catch(() => {});
+  }
+  return isFresh(local, ttlMs) ? local : null;
+}
+
+interface PendingRequests {
+  latest?: Promise<unknown>;
+  count: number;
+  sequence: number;
+  lastSuccess: number;
+}
+const inFlightRequests = new Map<string, PendingRequests>();
 
 export async function apiFetch<T>(path: string, params?: Record<string, string>, options?: ApiFetchOptions<T>): Promise<T> {
   const url = new URL(`${API_BASE}${path}`);
@@ -606,15 +598,13 @@ export async function apiFetch<T>(path: string, params?: Record<string, string>,
   } = options || {};
   const staleLimitMs = maxStaleMs ?? cacheTtlMs;
 
-  const safeKey = customCacheKey || encodeURIComponent(`${url.origin}${url.pathname}${url.search}`);
-  const cacheKey = safeKey;
+  const cacheKey = customCacheKey || encodeURIComponent(`${url.origin}${url.pathname}${url.search}`);
 
-  // Deduplication
-  if (inFlightRequests.has(cacheKey) && !forceRefresh) {
-    return inFlightRequests.get(cacheKey) as Promise<T>;
-  }
-
-  const promise = (async () => {
+  const pending = inFlightRequests.get(cacheKey) ?? { count: 0, sequence: 0, lastSuccess: 0 };
+  if (pending.latest && !forceRefresh) return pending.latest as Promise<T>;
+  const sequence = ++pending.sequence;
+  pending.count++;
+  const promise: Promise<T> = (async () => {
     // 1. Try Cache if within TTL
     if (useCache && !forceRefresh) {
       const cached = await getFromCache(cacheKey, cacheTtlMs);
@@ -673,8 +663,10 @@ export async function apiFetch<T>(path: string, params?: Record<string, string>,
         );
       }
 
-      if (useCache) {
-        await saveToCache(cacheKey, data);
+      // 늦게 끝난 요청은 더 최근에 시작해서 성공한 요청의 값을 덮지 않는다.
+      if (useCache && sequence > pending.lastSuccess) {
+        pending.lastSuccess = sequence;
+        await saveToCache(cacheKey, data, () => pending.lastSuccess === sequence);
       }
       return data as T;
     } catch (err: unknown) {
@@ -720,11 +712,13 @@ export async function apiFetch<T>(path: string, params?: Record<string, string>,
     }
   })();
 
-  inFlightRequests.set(cacheKey, promise);
+  pending.latest = promise;
+  inFlightRequests.set(cacheKey, pending);
   try {
     return await promise;
   } finally {
-    inFlightRequests.delete(cacheKey);
+    if (pending.latest === promise) pending.latest = undefined;
+    if (--pending.count === 0) inFlightRequests.delete(cacheKey);
   }
 }
 
