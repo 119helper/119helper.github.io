@@ -1,5 +1,64 @@
 import { expect, test } from '@playwright/test';
 
+test('산불 현황: 조회 실패, 저장 자료, 확인이 필요한 산불, 정상 0건을 구분한다', async ({ page }) => {
+  let result: 'outage' | 'incidents' | 'empty' = 'outage';
+  let requests = 0;
+  await page.route('**/api/wildfire?**', async route => {
+    requests++;
+    if (result === 'outage') return route.abort('failed');
+    const body = result === 'empty' ? [] : [
+      { FRSTFR_INFO_ID: 'wc1', FRSTFR_DCLR_ADDR: '서울특별시 종로구', FRSTFR_GNT_DT: '2020/01/01 12:30:00' },
+    ];
+    return route.fulfill({ json: { body, totalCount: body.length } });
+  });
+  await page.goto('/?tab=wildfire');
+  await expect(page.getByRole('alert').filter({ hasText: '산불 현황을 불러오지 못했습니다' })).toBeVisible();
+  await expect(page.getByText('조회된 산불 정보가 없습니다.')).toHaveCount(0);
+  await expect(page.getByText('0건', { exact: true })).toHaveCount(0);
+
+  result = 'incidents';
+  await page.getByRole('button', { name: '다시 시도', exact: true }).click();
+  await expect(page.getByText('상태 확인 필요', { exact: true })).toBeVisible();
+  await expect(page.getByText('진화완료', { exact: true })).toHaveCount(0);
+
+  result = 'outage';
+  const refresh = page.getByRole('button', { name: '산불 현황 새로고침' });
+  await refresh.click();
+  await expect(page.getByText('자료 저장 시각')).toBeVisible();
+  await expect(page.getByText('저장 당시 진화 중')).toBeVisible();
+  await expect(page.getByText('서울특별시 종로구', { exact: true })).toBeVisible();
+
+  result = 'empty';
+  const before = requests;
+  await refresh.click();
+  await expect(page.getByText('조회된 산불 정보가 없습니다.', { exact: true })).toBeVisible();
+  await expect(page.getByText('서울특별시 종로구', { exact: true })).toHaveCount(0);
+  expect(requests - before).toBe(1);
+});
+
+test('대시보드 산불 속보는 관할의 새 응답만 표시하고 연결 복구 후 다시 확인한다', async ({ page, context }) => {
+  await page.addInitScript(() => localStorage.setItem('119helper-city', 'seoul'));
+  let address = '서울특별시 종로구';
+  await page.route('**/api/wildfire?**', route => {
+    const occurredAt = new Date(Date.now() - 30 * 60_000).toISOString();
+    return route.fulfill({ json: { totalCount: 2, body: [
+      { FRSTFR_INFO_ID: 'local', FRSTFR_GNT_DT: occurredAt, FRSTFR_DCLR_ADDR: address },
+      { FRSTFR_INFO_ID: 'outside', FRSTFR_GNT_DT: occurredAt, FRSTFR_DCLR_ADDR: '경기도 과천시 서울대공원' },
+    ] } });
+  });
+
+  await page.goto('/?tab=dashboard');
+  const ticker = page.getByTitle('산불 현황 탭으로 이동');
+  await expect(ticker).toContainText(address);
+  await expect(ticker).not.toContainText('과천시');
+  await context.setOffline(true);
+  await expect(ticker).toHaveCount(0);
+  address = '서울특별시 은평구';
+  await context.setOffline(false);
+  await expect(ticker).toContainText(address);
+  await expect(ticker).not.toContainText('종로구');
+});
+
 test('연간 화재통계: 2026 누계와 재산피해 천원 단위를 정확히 표시한다', async ({ page }) => {
   await page.route('**/api/fire-annual/**', async route => {
     const url = new URL(route.request().url());

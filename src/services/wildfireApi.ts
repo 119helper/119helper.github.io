@@ -1,106 +1,88 @@
-import { apiFetch, type ApiRecord } from './apiClient';
-import { normalizeGwangjuDisplayText } from './administrativeRegions';
 import { z } from 'zod';
+import { apiFetch, isStaleDataError, tagStale, type ApiRecord } from './apiClient';
+import { isAddressInAppCity, normalizeGwangjuDisplayText } from './administrativeRegions';
 
 export interface WildfireItem {
-  id: string; // FRSTFR_INFO_ID
-  address: string; // FRSTFR_DCLR_ADDR
-  occurredAt: string; // FRSTFR_GNT_DT (yyyy/mm/dd hh:mm:ss)
-  extinguishedAt: string | null; // EXTNGS_CMPTN_DT
+  id: string;
+  address: string;
+  occurredAt: string;
+  extinguishedAt: string | null;
   isOngoing: boolean;
-  damageArea: number; // GRS_FRSTFR_DAM_AREA
-  lat?: number; // FRSTFR_PSTN_YCRD
-  lng?: number; // FRSTFR_PSTN_XCRD
+  damageArea: number;
+  lat?: number;
+  lng?: number;
 }
 
-let cachedWildfires: WildfireItem[] | null = null;
-let lastFetchTime = 0;
-const CACHE_TTL = 3 * 60 * 1000; // 3분 캐시
-// IndexedDB 캐시도 폴링(5분)보다 짧게 둬야 목록이 하루 동안 고정되지 않는다.
-const API_CACHE_TTL_MS = 2 * 60 * 1000;
-const API_MAX_STALE_MS = 60 * 60 * 1000;
+const API_CACHE_TTL_MS = 2 * 60_000;
+const API_MAX_STALE_MS = 60 * 60_000;
 const wildfireResponseSchema = z.object({
   body: z.array(z.record(z.string(), z.unknown())),
-  totalCount: z.coerce.number().optional(),
-}).passthrough();
+  totalCount: z.coerce.number().int().nonnegative().optional(),
+});
+type WildfireResponse = z.infer<typeof wildfireResponseSchema>;
 
-type WildfireApiItem = ApiRecord & {
-  EXTNGS_CMPTN_DT?: unknown;
-  FRSTFR_GNT_DT?: unknown;
-  GRS_FRSTFR_DAM_AREA?: unknown;
-  FRSTFR_INFO_ID?: unknown;
-  FRSTFR_DCLR_ADDR?: unknown;
-  FRSTFR_PSTN_YCRD?: unknown;
-  FRSTFR_PSTN_XCRD?: unknown;
-};
-
-function text(value: unknown): string {
-  return value === undefined || value === null ? '' : String(value);
+export function matchesWildfireCity(address: string, cityName: string): boolean {
+  if (cityName === '광주') return isAddressInAppCity('gwangju', address);
+  const province = address.trim().split(/\s+/, 1)[0];
+  return province.replace(/(?:특별자치시|특별자치도|특별시|광역시|시|도)$/, '') === cityName;
 }
 
-export async function fetchWildfires(numOfRows = '200', pageNo = '1', forceRefresh = false, retryCount = 0): Promise<WildfireItem[]> {
-  if (!forceRefresh && cachedWildfires && cachedWildfires.length > 0 && Date.now() - lastFetchTime < CACHE_TTL) {
-    return cachedWildfires;
-  }
+function text(value: unknown): string {
+  return value == null ? '' : String(value).trim();
+}
 
+function wildfireTime(value: string): number {
+  const iso = value.replace(/^(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})$/, '$1-$2-$3T$4:$5:$6')
+    .replace(/^(\d{4})(\d{2})(\d{2})$/, '$1-$2-$3')
+    .replaceAll('/', '-').replace(' ', 'T');
+  if (/^\d{4}-\d{2}-\d{2}$/.test(iso)) return Date.parse(iso + 'T00:00:00+09:00');
+  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(iso)) return NaN;
+  return Date.parse(/(?:Z|[+-]\d{2}:?\d{2})$/i.test(iso) ? iso : iso + '+09:00');
+}
+
+function parseWildfire(item: ApiRecord, index: number, referenceTime: number) {
+  const occurredAt = text(item.FRSTFR_GNT_DT);
+  const end = text(item.EXTNGS_CMPTN_DT);
+  const extinguishedAt = wildfireTime(end) <= referenceTime ? end : null;
+  const occurredAtMs = wildfireTime(occurredAt);
+  const ageHours = (referenceTime - occurredAtMs) / 3_600_000;
+  const damageArea = Number.parseFloat(text(item.GRS_FRSTFR_DAM_AREA)) || 0;
+  const address = normalizeGwangjuDisplayText(text(item.FRSTFR_DCLR_ADDR)) || '위치 미상';
+  return {
+    id: text(item.FRSTFR_INFO_ID) || `${occurredAt}|${address}|${index}`,
+    address,
+    occurredAt,
+    occurredAtMs: Number.isFinite(occurredAtMs) ? occurredAtMs : 0,
+    extinguishedAt,
+    // 오래된 소규모 건은 속보에서 제외하되 완료 시각이 확인될 때까지 진화 완료로 집계하지 않는다.
+    isOngoing: !end && ageHours >= 0 && (ageHours < 48 || damageArea >= 1),
+    damageArea,
+    lat: item.FRSTFR_PSTN_YCRD ? Number.parseFloat(text(item.FRSTFR_PSTN_YCRD)) : undefined,
+    lng: item.FRSTFR_PSTN_XCRD ? Number.parseFloat(text(item.FRSTFR_PSTN_XCRD)) : undefined,
+  };
+}
+
+export async function fetchWildfires(numOfRows = '200', pageNo = '1', forceRefresh = false): Promise<WildfireItem[]> {
+  const offset = (Number(pageNo) - 1) * Number(numOfRows);
+  const hasExpectedRows = (data: WildfireResponse) =>
+    data.body.length > 0 || data.totalCount === undefined || data.totalCount <= offset;
+  const incompletePage = '산불정보의 전체 건수와 조회된 목록이 일치하지 않습니다.';
+  const schema = wildfireResponseSchema.refine(hasExpectedRows, incompletePage);
+  let data: WildfireResponse;
+  let staleAt: number | null = null;
   try {
-    const data = await apiFetch<z.infer<typeof wildfireResponseSchema>>('/api/wildfire', { numOfRows, pageNo }, {
-      schema: wildfireResponseSchema,
-      cacheTtlMs: API_CACHE_TTL_MS,
-      maxStaleMs: API_MAX_STALE_MS,
-      forceRefresh,
+    data = await apiFetch('/api/wildfire', { numOfRows, pageNo }, {
+      schema, cacheTtlMs: API_CACHE_TTL_MS, maxStaleMs: API_MAX_STALE_MS, forceRefresh,
     });
-    if (!data || !data.body || data.body.length === 0) {
-      if (retryCount < 3) {
-        console.warn(`산불 데이터 빈 응답. 1초 뒤 재시도... (${retryCount + 1}/3)`);
-        await new Promise(resolve => setTimeout(resolve, 1000));
-        return fetchWildfires(numOfRows, pageNo, forceRefresh, retryCount + 1);
-      }
-      return cachedWildfires || [];
-    }
-
-    const items = data.body.map((item: WildfireApiItem) => {
-      const extinguished = text(item.EXTNGS_CMPTN_DT) || null;
-      const occurredAtStr = text(item.FRSTFR_GNT_DT);
-      
-      // 발생 시간 파싱 (안전한 포맷 변환)
-      const occurredDate = new Date(occurredAtStr.replace(/\/?\s?/g, '').length === 14 ? 
-        occurredAtStr.replace(/^(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})$/, '$1-$2-$3T$4:$5:$6+09:00') : 
-        occurredAtStr.replace(/\//g, '-'));
-        
-      const hoursElapsed = (!isNaN(occurredDate.getTime())) 
-        ? (Date.now() - occurredDate.getTime()) / (1000 * 60 * 60) 
-        : 0;
-
-      const damageArea = item.GRS_FRSTFR_DAM_AREA ? Number.parseFloat(text(item.GRS_FRSTFR_DAM_AREA)) : 0;
-
-      // [핵심 로직] 1헥타르(약 3000평) 미만의 작은 산불이 48시간을 넘겼다면 행정상 입력 누락(유령 산불)으로 간주
-      // 단, 대형 산불(1ha 이상)은 실제로 며칠간 사투를 벌이는 경우일 수 있으므로 강제로 진화 처리하지 않음!
-      const isGhost = !extinguished && hoursElapsed >= 48 && damageArea < 1;
-      const isOngoing = !extinguished && !isGhost;
-
-      return {
-        id: text(item.FRSTFR_INFO_ID) || Math.random().toString(),
-        address: normalizeGwangjuDisplayText(text(item.FRSTFR_DCLR_ADDR)) || '위치 미상',
-        occurredAt: occurredAtStr,
-        extinguishedAt: extinguished,
-        isOngoing,
-        damageArea,
-        lat: item.FRSTFR_PSTN_YCRD ? Number.parseFloat(text(item.FRSTFR_PSTN_YCRD)) : undefined,
-        lng: item.FRSTFR_PSTN_XCRD ? Number.parseFloat(text(item.FRSTFR_PSTN_XCRD)) : undefined,
-      };
-    }).sort((a, b) => b.occurredAt.localeCompare(a.occurredAt)); // 최신순 정렬
-
-    cachedWildfires = items;
-    lastFetchTime = Date.now();
-    return items;
-  } catch (err) {
-    console.error('산불 데이터 조회 실패:', err);
-    if (retryCount < 3) {
-      console.warn(`산불 데이터 조회 재시도 중... (${retryCount + 1}/3)`);
-      await new Promise(resolve => setTimeout(resolve, 1000));
-      return fetchWildfires(numOfRows, pageNo, forceRefresh, retryCount + 1);
-    }
-    return cachedWildfires || [];
+  } catch (error) {
+    if (!isStaleDataError(error)) throw error;
+    data = schema.parse(error.cachedData);
+    staleAt = error.cachedAt;
   }
+  // 이전 버전이 이미 저장한 빈 페이지도 같은 기준으로 확인한다.
+  if (!hasExpectedRows(data)) throw new Error(incompletePage);
+  const referenceTime = staleAt ?? Date.now();
+  const fires = data.body.map((item, index) => parseWildfire(item, index, referenceTime))
+    .sort((a, b) => b.occurredAtMs - a.occurredAtMs);
+  return staleAt === null ? fires : tagStale(fires, staleAt);
 }

@@ -1,22 +1,35 @@
-import React, { useEffect, useState } from 'react';
-import { fetchWildfires, type WildfireItem } from '../services/wildfireApi';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { fetchWildfires, matchesWildfireCity, type WildfireItem } from '../services/wildfireApi';
 import { latLngToGrid, getUltraShortNow, parseCurrentWeather, type CurrentWeather } from '../services/weatherApi';
 import { WindCompass } from './WindCompass';
-import { isAddressInAppCity } from '../services/administrativeRegions';
+import { getStaleAt } from '../services/apiClient';
+import DataStatePanel from './DataStatePanel';
+import StaleBadge from './StaleBadge';
 
 export const WildfireView: React.FC<{ cityName?: string }> = ({ cityName }) => {
-  const [fires, setFires] = useState<WildfireItem[]>([]);
+  const [fires, setFires] = useState<WildfireItem[] | null>(null);
   const [filterMode, setFilterMode] = useState<'all' | 'local'>('all');
   const [isLoading, setIsLoading] = useState(true);
   const [lastUpdated, setLastUpdated] = useState<string>('');
+  const [loadError, setLoadError] = useState('');
   const [windInfo, setWindInfo] = useState<Record<string, CurrentWeather>>({});
+  const activeRequest = useRef<symbol | null>(null);
+  const staleAt = getStaleAt(fires);
 
-  const loadData = async (forceRefresh = false) => {
+  const loadData = useCallback(async (forceRefresh = false) => {
+    const request = Symbol();
+    activeRequest.current = request;
     setIsLoading(true);
+    setLoadError('');
     try {
       const data = await fetchWildfires('200', '1', forceRefresh);
+      if (activeRequest.current !== request) return;
+      const cachedAt = getStaleAt(data);
       setFires(data);
-      setLastUpdated(new Date().toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', second: '2-digit' }));
+      setLastUpdated(new Date(cachedAt ?? Date.now()).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', second: '2-digit' }));
+      setWindInfo({});
+      setIsLoading(false);
+      if (cachedAt !== null) return;
 
       // 진화중인 산불에 대해 실시간 바람 데이터 로드
       const ongoingFires = data.filter(f => f.isOngoing && f.lat && f.lng);
@@ -25,7 +38,7 @@ export const WildfireView: React.FC<{ cityName?: string }> = ({ cityName }) => {
           try {
             const grid = latLngToGrid(f.lat!, f.lng!);
             const items = await getUltraShortNow(grid.nx, grid.ny);
-            if (items.length === 0) return null;
+            if (items.length === 0 || getStaleAt(items) !== null) return null;
             return [f.id, parseCurrentWeather(items)] as const;
           } catch (err) {
             console.warn('[wildfire wind] failed:', f.id, err);
@@ -33,31 +46,39 @@ export const WildfireView: React.FC<{ cityName?: string }> = ({ cityName }) => {
           }
         })
       );
-      setWindInfo(Object.fromEntries(entries.filter(Boolean) as [string, CurrentWeather][]));
+      if (activeRequest.current === request) {
+        setWindInfo(Object.fromEntries(entries.filter(Boolean) as [string, CurrentWeather][]));
+      }
     } catch (err) {
-      console.warn('[wildfire] load failed:', err);
-    } finally {
+      if (activeRequest.current !== request) return;
+      setFires(null);
+      setWindInfo({});
+      setLastUpdated('');
+      setLoadError(err instanceof Error ? err.message : '산불정보 서버에 연결하지 못했습니다.');
       setIsLoading(false);
     }
-  };
-
-  useEffect(() => {
-    loadData();
-    const interval = setInterval(() => loadData(true), 5 * 60 * 1000);
-    return () => clearInterval(interval);
   }, []);
 
-  const displayFires = filterMode === 'local' && cityName
-    ? fires.filter(f => {
-        if (cityName === '광주') {
-          return isAddressInAppCity('gwangju', f.address);
-        }
-        return f.address.includes(cityName);
-      })
-    : fires;
+  useEffect(() => {
+    void loadData(!navigator.onLine);
+    const refresh = () => void loadData(true);
+    const interval = setInterval(refresh, 5 * 60 * 1000);
+    window.addEventListener('online', refresh);
+    window.addEventListener('offline', refresh);
+    return () => {
+      clearInterval(interval);
+      window.removeEventListener('online', refresh);
+      window.removeEventListener('offline', refresh);
+      activeRequest.current = null;
+    };
+  }, [loadData]);
+
+  const displayFires = fires && filterMode === 'local' && cityName
+    ? fires.filter(f => matchesWildfireCity(f.address, cityName))
+    : fires ?? [];
 
   const ongoing = displayFires.filter(f => f.isOngoing);
-  const extinguished = displayFires.filter(f => !f.isOngoing);
+  const extinguished = displayFires.filter(f => f.extinguishedAt !== null);
   
   const totalDamage = displayFires.reduce((acc, curr) => acc + (curr.damageArea || 0), 0);
 
@@ -104,6 +125,7 @@ export const WildfireView: React.FC<{ cityName?: string }> = ({ cityName }) => {
             onClick={() => loadData(true)}
             className="p-2 rounded-full bg-surface-variant text-on-surface hover:bg-surface-tint hover:text-white transition-colors flex items-center shadow-sm"
             title="새로고침"
+            aria-label="산불 현황 새로고침"
           >
             <span className={`material-symbols-outlined ${isLoading ? 'animate-spin' : ''}`}>refresh</span>
           </button>
@@ -112,32 +134,36 @@ export const WildfireView: React.FC<{ cityName?: string }> = ({ cityName }) => {
 
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
         <div className="bg-surface p-4 rounded-xl shadow-md border border-outline-variant/30 flex flex-col justify-center items-center">
-          <span className="text-sm text-on-surface-variant font-medium">현재 진화 중</span>
+          <span className="text-sm text-on-surface-variant font-medium">{staleAt === null ? '현재 진화 중' : '저장 당시 진화 중'}</span>
           <span className="text-3xl font-bold text-error mt-1">
-            {isLoading && fires.length === 0 ? <span className="text-on-surface-variant animate-pulse">---</span> : `${ongoing.length}건`}
+            {fires === null ? '—' : `${ongoing.length}건`}
           </span>
         </div>
         <div className="bg-surface p-4 rounded-xl shadow-md border border-outline-variant/30 flex flex-col justify-center items-center">
           <span className="text-sm text-on-surface-variant font-medium">최근 진화 완료</span>
           <span className="text-3xl font-bold text-primary mt-1">
-            {isLoading && fires.length === 0 ? <span className="text-on-surface-variant animate-pulse">---</span> : `${extinguished.length}건`}
+            {fires === null ? '—' : `${extinguished.length}건`}
           </span>
         </div>
         <div className="bg-surface p-4 rounded-xl shadow-md border border-outline-variant/30 flex flex-col justify-center items-center">
           <span className="text-sm text-on-surface-variant font-medium">추정 피해 면적</span>
           <span className="text-3xl font-bold text-tertiary mt-1">
-            {isLoading && fires.length === 0 ? <span className="text-on-surface-variant animate-pulse">---</span> : `${totalDamage.toLocaleString()}ha`}
+            {fires === null ? '—' : `${totalDamage.toLocaleString()}ha`}
           </span>
         </div>
         <div className="bg-surface p-4 rounded-xl shadow-md border border-outline-variant/30 flex flex-col justify-center items-center text-center">
-          <span className="text-sm text-on-surface-variant font-medium">마지막 업데이트</span>
+          <span className="text-sm text-on-surface-variant font-medium">{staleAt === null ? '마지막 조회' : '자료 저장 시각'}</span>
           <span className="text-lg font-bold text-on-background mt-1">{lastUpdated || '-'}</span>
+          <StaleBadge at={staleAt} />
         </div>
       </div>
 
-      <h3 className="text-lg font-bold text-on-background mb-4">현재 화재 및 최근 완료 목록</h3>
+      <h3 className="text-lg font-bold text-on-background mb-4">최근 산불 목록</h3>
       
-      {isLoading && fires.length === 0 ? (
+      {loadError ? (
+        <DataStatePanel tone="error" icon="cloud_off" title="산불 현황을 불러오지 못했습니다" description={loadError}
+          action={{ label: '다시 시도', onClick: () => void loadData(true) }} />
+      ) : isLoading && fires === null ? (
         /* ── 스켈레톤 로딩 (초기 로드) ── */
         <div className="animate-pulse space-y-6">
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
@@ -157,8 +183,7 @@ export const WildfireView: React.FC<{ cityName?: string }> = ({ cityName }) => {
       ) : displayFires.length === 0 ? (
         <div className="text-center py-10 text-on-surface-variant bg-surface rounded-xl shadow-inner">
           <span className="material-symbols-outlined text-4xl mb-2 opacity-50">forest</span>
-          <p>조회된 산불 정보가 없습니다.</p>
-          <p className="text-xs mt-1 opacity-60">현재 진행 중인 산불이 없거나, 해당 지역 데이터가 없습니다.</p>
+          <p>{staleAt === null ? '조회된 산불 정보가 없습니다.' : '저장 당시 조회된 산불 정보가 없습니다.'}</p>
         </div>
       ) : (
         <div className="space-y-3">
@@ -167,9 +192,11 @@ export const WildfireView: React.FC<{ cityName?: string }> = ({ cityName }) => {
               <div className="mb-2 sm:mb-0">
                 <div className="flex items-center">
                   {fire.isOngoing ? (
-                    <span className="px-2 py-0.5 bg-error text-on-error text-xs font-bold rounded-full mr-2 animate-pulse">진화중</span>
-                  ) : (
+                    <span className="px-2 py-0.5 bg-error text-on-error text-xs font-bold rounded-full mr-2">{staleAt === null ? '진화중' : '저장 당시 진화중'}</span>
+                  ) : fire.extinguishedAt ? (
                     <span className="px-2 py-0.5 bg-secondary text-on-secondary text-xs font-bold rounded-full mr-2">진화완료</span>
+                  ) : (
+                    <span className="px-2 py-0.5 bg-surface-variant text-on-surface-variant text-xs font-bold rounded-full mr-2">상태 확인 필요</span>
                   )}
                   <h4 className="font-bold text-on-background">{fire.address}</h4>
                 </div>

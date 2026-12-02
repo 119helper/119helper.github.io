@@ -1,42 +1,46 @@
 import React, { useEffect, useState } from 'react';
-import { fetchWildfires, type WildfireItem } from '../services/wildfireApi';
-import { isAddressInAppCity } from '../services/administrativeRegions';
+import { fetchWildfires, matchesWildfireCity, type WildfireItem } from '../services/wildfireApi';
+import { getStaleAt } from '../services/apiClient';
 
 export const WildfireTicker: React.FC<{ cityName?: string; onClick?: () => void }> = ({ cityName, onClick }) => {
   const [ongoingFires, setOngoingFires] = useState<WildfireItem[]>([]);
   const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => {
-    let isMounted = true;
-    const loadFires = async () => {
+    let latest = 0;
+    const loadFires = async (forceRefresh = false) => {
+      const seq = ++latest;
+      if (!navigator.onLine) {
+        setOngoingFires([]);
+        setIsLoading(false);
+        return;
+      }
       setIsLoading(true);
       try {
-        const data = await fetchWildfires('200', '1');
-        if (!isMounted) return;
-        let ongoing = data.filter(f => f.isOngoing);
-        if (cityName) {
-          ongoing = ongoing.filter(f => {
-            if (cityName === '광주') {
-              return isAddressInAppCity('gwangju', f.address);
-            }
-            return f.address.includes(cityName);
-          });
-        }
-        setOngoingFires(ongoing);
+        const data = await fetchWildfires('200', '1', forceRefresh);
+        if (seq !== latest) return;
+        setOngoingFires(getStaleAt(data) === null
+          ? data.filter(f => f.isOngoing && (!cityName || matchesWildfireCity(f.address, cityName)))
+          : []);
       } catch (err) {
         console.warn('[WildfireTicker] failed:', err);
-        if (isMounted) setOngoingFires([]);
+        if (seq === latest) setOngoingFires([]);
       } finally {
-        if (isMounted) setIsLoading(false);
+        if (seq === latest) setIsLoading(false);
       }
     };
     loadFires();
     
     // 5분마다 갱신
     const interval = setInterval(loadFires, 5 * 60 * 1000);
+    const onConnectionChange = () => void loadFires(true);
+    window.addEventListener('online', onConnectionChange);
+    window.addEventListener('offline', onConnectionChange);
     return () => {
-      isMounted = false;
+      latest++;
       clearInterval(interval);
+      window.removeEventListener('online', onConnectionChange);
+      window.removeEventListener('offline', onConnectionChange);
     };
   }, [cityName]);
 
