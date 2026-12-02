@@ -264,6 +264,7 @@ describe('FacilitySearchView request ordering', () => {
       '중구',
       35.17,
       129.07,
+      expect.objectContaining({ total: 3 }),
     );
     expect(screen.getByRole('button', { name: '현장 중구 (1)' })).toHaveAttribute(
       'aria-pressed',
@@ -275,6 +276,7 @@ describe('FacilitySearchView request ordering', () => {
       '강남구',
       expect.any(Number),
       expect.any(Number),
+      expect.any(Object),
     );
 
     fireEvent.click(screen.getByRole('button', { name: '해운대구 (2)' }));
@@ -284,6 +286,7 @@ describe('FacilitySearchView request ordering', () => {
         '해운대구',
         35.17,
         129.07,
+        expect.objectContaining({ total: 3 }),
       );
     });
     expect(screen.getByText(/관심 지역/)).toHaveTextContent(
@@ -318,6 +321,7 @@ describe('FacilitySearchView request ordering', () => {
         '중구',
         35.17,
         129.07,
+        expect.objectContaining({ total: 1 }),
       );
     });
     expect(facilityMocks.fetchRestrooms).not.toHaveBeenCalledWith(
@@ -325,6 +329,7 @@ describe('FacilitySearchView request ordering', () => {
       '달서구',
       expect.any(Number),
       expect.any(Number),
+      expect.any(Object),
     );
   });
 
@@ -346,6 +351,7 @@ describe('FacilitySearchView request ordering', () => {
         '강남구',
         undefined,
         undefined,
+        expect.objectContaining({ total: 2 }),
       );
     });
 
@@ -361,6 +367,7 @@ describe('FacilitySearchView request ordering', () => {
         '중구',
         undefined,
         undefined,
+        expect.objectContaining({ total: 2 }),
       );
     });
     expect(onFilterStateChange).not.toHaveBeenCalled();

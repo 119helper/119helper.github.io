@@ -3,6 +3,7 @@ import { fetchCivilShelters, fetchTsunamiShelters, getStaleAt, isStaleDataError 
 import {
   fetchRestrooms,
   fetchRestroomCityIndex,
+  type CityIndex as RestroomCityIndex,
   type RestroomCoordinateKind,
 } from '../services/restroomApi';
 import { getNearbyAeds } from '../services/aedApi';
@@ -121,7 +122,7 @@ const formatDistance = (distanceKm?: number | null) => {
     : `${distanceKm.toFixed(1)}km`;
 };
 
-const ADDRESS_POINT_WARNING = '도로명주소와 건물명이 일치하는 건물 대표 좌표입니다. 실제 화장실 위치·출입구와 다를 수 있습니다.';
+const ADDRESS_POINT_WARNING = '주소 또는 화장실이 속한 시설의 대표 좌표입니다. 실제 화장실 위치·출입구와 다를 수 있습니다.';
 const UNKNOWN_COORDINATE_WARNING = '좌표 출처 유형을 확인하지 못했습니다. 현장에서 실제 위치를 다시 확인해 주세요.';
 
 const cityIndexHasDistrict = (index: CityIndex | null, district: string) => Boolean(
@@ -196,7 +197,7 @@ export default function FacilitySearchView({
     facilityListRef.current?.scrollTo({ top: 0, behavior: 'auto' });
   };
 
-  const [restroomIndex, setRestroomIndex] = useState<CityIndex | null>(null);
+  const [restroomIndex, setRestroomIndex] = useState<RestroomCityIndex | null>(null);
   const [restroomIndexCity, setRestroomIndexCity] = useState('');
   const [restroomIndexLoading, setRestroomIndexLoading] = useState(false);
   const [restroomIndexError, setRestroomIndexError] = useState('');
@@ -542,7 +543,7 @@ export default function FacilitySearchView({
         if (!restroomRequestDistrict || restroomRequestDistrict === '전체') {
           // 공중화장실의 경우 데이터가 방대하므로 구별 선택을 강제 또는 안내
           throw new Error('화장실 정보는 데이터가 방대하여 특정 구/군을 먼저 선택해야 합니다.');
-        } else if (!cityIndexHasDistrict(activeRestroomIndex, restroomRequestDistrict)) {
+        } else if (!activeRestroomIndex || !cityIndexHasDistrict(activeRestroomIndex, restroomRequestDistrict)) {
           throw new Error(
             `관할 공개 데이터 없음: ${dataCityLabel} ${restroomRequestDistrict} 공중화장실 파일이 `
             + '현재 공개 데이터 인덱스에 포함되지 않아 임의 지역 파일을 대신 불러오지 않았습니다.',
@@ -553,6 +554,7 @@ export default function FacilitySearchView({
             restroomRequestDistrict,
             operationalPos?.lat,
             operationalPos?.lng,
+            activeRestroomIndex,
           );
           if (!isCurrent()) return;
           const parsed: FacilityItem[] = rawItems.map(it => ({

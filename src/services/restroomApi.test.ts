@@ -3,6 +3,7 @@ import {
   fetchRestroomCityIndex,
   fetchRestrooms,
   normalizeRestroomCoordinateKind,
+  type CityIndex,
 } from './restroomApi';
 
 function jsonResponse(body: unknown, status = 200) {
@@ -37,20 +38,20 @@ describe('fetchRestroomCityIndex', () => {
       return jsonResponse({}, 404);
     }));
 
-    await expect(fetchRestroomCityIndex('busan')).resolves.toEqual({
+    await expect(fetchRestroomCityIndex('busan')).resolves.toMatchObject({
       total: 13,
       districts: { 사상구: 6, 수영구: 6, 동래구: 1 },
     });
   });
 
-  it('treats a missing overlay index as an empty overlay', async () => {
+  it('only requests the base index for a city without published address points', async () => {
     const fetchMock = vi.fn(async () =>
-      jsonResponse({ total: 5, districts: { 종로구: 5 } }));
+      jsonResponse({ total: 5, districts: { 중구: 5 } }));
     vi.stubGlobal('fetch', fetchMock);
 
-    await expect(fetchRestroomCityIndex('seoul')).resolves.toEqual({
+    await expect(fetchRestroomCityIndex('daejeon')).resolves.toMatchObject({
       total: 5,
-      districts: { 종로구: 5 },
+      districts: { 중구: 5 },
     });
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
@@ -69,6 +70,13 @@ describe('fetchRestroomCityIndex', () => {
 });
 
 describe('fetchRestrooms', () => {
+  const busanIndex = {
+    total: 2, districts: { 사상구: 2 },
+    sources: [
+      { directory: '/data/restrooms/busan', districts: { 사상구: 1 } },
+      { directory: '/data/restroom-address-points/busan', districts: { 사상구: 1 } },
+    ],
+  };
   const baseItem = {
     id: 'base-1',
     nm: '기존 화장실',
@@ -104,7 +112,7 @@ describe('fetchRestrooms', () => {
       return jsonResponse({}, 404);
     }));
 
-    const result = await fetchRestrooms('busan', '사상구', 35.1, 129.1);
+    const result = await fetchRestrooms('busan', '사상구', 35.1, 129.1, busanIndex);
 
     expect(result).toHaveLength(2);
     expect(result.find(item => item.id === 'base-1')).toMatchObject({
@@ -124,7 +132,7 @@ describe('fetchRestrooms', () => {
         : jsonResponse({ items: [{ ...baseItem, coordinateKind: 'address_point' }] })
     )));
 
-    await expect(fetchRestrooms('busan', '사상구')).rejects.toThrow(
+    await expect(fetchRestrooms('busan', '사상구', undefined, undefined, busanIndex)).rejects.toThrow(
       '기본 좌표와 주소 대표점 ID가 중복됐습니다',
     );
   });
@@ -134,7 +142,14 @@ describe('fetchRestrooms', () => {
       jsonResponse({ items: [{ ...baseItem, coordinateKind: 'facility_point' }] }));
     vi.stubGlobal('fetch', fetchMock);
 
-    await expect(fetchRestrooms('seoul', '종로구')).resolves.toEqual([
+    const index: CityIndex = {
+      total: 2, districts: { 종로구: 1, 용산구: 1 },
+      sources: [
+        { directory: '/data/restrooms/seoul', districts: { 종로구: 1 } },
+        { directory: '/data/restroom-address-points/seoul', districts: { 용산구: 1 } },
+      ],
+    };
+    await expect(fetchRestrooms('seoul', '종로구', undefined, undefined, index)).resolves.toEqual([
       { ...baseItem, coordinateKind: 'facility_point' },
     ]);
     expect(fetchMock).toHaveBeenCalledTimes(1);
@@ -147,7 +162,7 @@ describe('fetchRestrooms', () => {
         : jsonResponse({}, 500)
     )));
 
-    await expect(fetchRestrooms('busan', '사상구')).rejects.toThrow(
+    await expect(fetchRestrooms('busan', '사상구', undefined, undefined, busanIndex)).rejects.toThrow(
       'restroom-address-points',
     );
   });

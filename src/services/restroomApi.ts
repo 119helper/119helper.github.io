@@ -1,6 +1,7 @@
 // 공중화장실 API — 로컬 정적 데이터 (scripts/sync-restrooms.js 스크립트로 분할된 JSON 사용)
 
 import { normalizeLiveGwangjuAddress } from './administrativeRegions';
+import { readDistrictIndex, restroomDataDirectories, type DistrictIndex } from './districtData';
 
 export type RestroomCoordinateKind = 'facility_point' | 'address_point' | 'unknown';
 
@@ -19,13 +20,9 @@ export interface RestroomFacility {
   coordinateKind?: RestroomCoordinateKind;
 }
 
-export interface CityIndex {
-  total: number;
-  districts: Record<string, number>;
+export interface CityIndex extends DistrictIndex {
+  sources: { directory: string; districts: Record<string, number> }[];
 }
-
-const ADDRESS_POINT_ROOT = '/data/restroom-address-points';
-const ADDRESS_POINT_CITIES = new Set(['busan']);
 
 export function normalizeRestroomCoordinateKind(value: unknown): RestroomCoordinateKind {
   if (value === 'facility_point' || value === 'address_point') return value;
@@ -42,19 +39,6 @@ function normalizeFacility(item: RestroomFacility, cityQuery: string): RestroomF
   };
 }
 
-async function fetchCityIndex(url: string): Promise<CityIndex> {
-  const res = await fetch(url);
-  if (!res.ok) throw new Error(`${url} 인덱스 응답 오류: HTTP ${res.status}`);
-  const json = await res.json() as Partial<CityIndex>;
-  if (!json || typeof json.total !== 'number' || !json.districts) {
-    throw new Error(`${url} 인덱스 형식이 올바르지 않습니다.`);
-  }
-  return {
-    total: json.total,
-    districts: json.districts,
-  };
-}
-
 async function fetchFacilities(url: string): Promise<RestroomFacility[]> {
   const res = await fetch(url);
   if (!res.ok) throw new Error(`${url} 데이터 응답 오류: HTTP ${res.status}`);
@@ -63,36 +47,21 @@ async function fetchFacilities(url: string): Promise<RestroomFacility[]> {
   return json.items as RestroomFacility[];
 }
 
-function mergeCityIndexes(base: CityIndex, overlay: CityIndex | null): CityIndex {
-  if (!overlay) return base;
-  const districts = { ...base.districts };
-  for (const [district, count] of Object.entries(overlay.districts)) {
-    districts[district] = (districts[district] || 0) + Number(count || 0);
-  }
-  return {
-    total: base.total + overlay.total,
-    districts,
-  };
-}
-
-// TODO: 환경에 맞춰 City Map 재구성 (fireWater와 유사)
-// const CITY_MAP: Record<string, string> = {
-//   seoul: '서울특별시', busan: '부산광역시', daegu: '대구광역시',
-//   incheon: '인천광역시', gwangju: '광주광역시', daejeon: '대전광역시',
-//   ulsan: '울산광역시', sejong: '세종특별자치시', jeju: '제주특별자치도'
-// };
-
 /**
  * 도시 메타 정보(구 목록 + 건수) 로드
  */
-export async function fetchRestroomCityIndex(cityQuery: string): Promise<CityIndex | null> {
-  const [base, addressPoints] = await Promise.all([
-    fetchCityIndex(`/data/restrooms/${cityQuery}/index.json`),
-    ADDRESS_POINT_CITIES.has(cityQuery)
-      ? fetchCityIndex(`${ADDRESS_POINT_ROOT}/${cityQuery}/index.json`)
-      : Promise.resolve(null),
-  ]);
-  return mergeCityIndexes(base, addressPoints);
+export async function fetchRestroomCityIndex(cityQuery: string): Promise<CityIndex> {
+  const sources = await Promise.all(restroomDataDirectories(cityQuery).map(async directory => {
+    const url = `${directory}/index.json`;
+    return { directory, ...await readDistrictIndex(url, await fetch(url)) };
+  }));
+  const districts: Record<string, number> = {};
+  for (const source of sources) {
+    for (const [district, count] of Object.entries(source.districts)) {
+      districts[district] = (districts[district] ?? 0) + count;
+    }
+  }
+  return { total: sources.reduce((sum, source) => sum + source.total, 0), districts, sources };
 }
 
 function haversineDistance(lat1: number, lng1: number, lat2: number, lng2: number): number {
@@ -110,19 +79,21 @@ export async function fetchRestrooms(
   cityQuery: string,
   district: string,
   userLat?: number,
-  userLng?: number
+  userLng?: number,
+  cityIndex?: CityIndex,
 ): Promise<RestroomFacility[]> {
   if (!district) return []; // 공중화장실은 구 단위로만 조회 허용 (데이터 너무 큼)
 
   try {
-    const baseUrl = `/data/restrooms/${cityQuery}/${district}.json`;
-    const addressPointUrl = `${ADDRESS_POINT_ROOT}/${cityQuery}/${district}.json`;
-    const [baseResponse, addressPointItems] = await Promise.all([
-      fetchFacilities(baseUrl),
-      ADDRESS_POINT_CITIES.has(cityQuery)
-        ? fetchFacilities(addressPointUrl)
-        : Promise.resolve([]),
-    ]);
+    const index = cityIndex ?? await fetchRestroomCityIndex(cityQuery);
+    if (!Object.hasOwn(index.districts, district)) {
+      throw new Error(`${district} 공중화장실 지역 목록에 데이터가 없습니다.`);
+    }
+    const [baseResponse, addressPointItems = []] = await Promise.all(index.sources.map(source =>
+      Object.hasOwn(source.districts, district)
+        ? fetchFacilities(`${source.directory}/${district}.json`)
+        : [],
+    ));
     const itemsById = new Map<string, RestroomFacility>();
     for (const item of baseResponse) {
       itemsById.set(String(item.id), item);

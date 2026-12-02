@@ -11,12 +11,11 @@
  */
 
 import { CITY_TO_STATIC_PROVINCE } from './administrativeRegions';
+import { isSplitCity } from './fireWaterApi';
+import { readDistrictIndex, restroomDataDirectories } from './districtData';
 
 const DATA_CACHE = '119-data-v2'; // sw.js와 동일해야 함
 const STATUS_KEY = '119helper-offline-region';
-
-// 소방용수 데이터가 구별로 분할된 도시
-const SPLIT_CITIES = new Set(['서울특별시', '부산광역시', '대구광역시', '인천광역시', '광주광역시']);
 
 export interface OfflineRegionStatus {
   city: string;
@@ -36,7 +35,10 @@ export interface DownloadProgress {
 export function getRegionStatus(): OfflineRegionStatus | null {
   try {
     const raw = localStorage.getItem(STATUS_KEY);
-    return raw ? JSON.parse(raw) : null;
+    if (!raw) return null;
+    const stored = JSON.parse(raw);
+    return stored && Object.hasOwn(CITY_TO_STATIC_PROVINCE, stored.city)
+      ? { ...stored, verified: false } : null;
   } catch {
     return null;
   }
@@ -46,22 +48,31 @@ export function getRegionStatus(): OfflineRegionStatus | null {
 export async function getVerifiedRegionStatus(): Promise<OfflineRegionStatus | null> {
   const status = getRegionStatus();
   if (!status) return null;
-  if (!isOfflineDataSupported() || !status.expectedUrls?.length) {
-    return { ...status, verified: false };
+  if (!isOfflineDataSupported() || !Array.isArray(status.expectedUrls) || !status.expectedUrls.length) {
+    return status;
   }
 
   try {
     const cache = await caches.open(DATA_CACHE);
-    const cached = await Promise.all(status.expectedUrls.map(url => cache.match(url)));
+    const lookup = (url: string) => cache.match(url, { ignoreVary: true });
+    const files = await listRegionFiles(status.city, lookup);
+    // 인덱스 저장 실패로 이전 목록이 남아 있어도 마지막 다운로드의 누락 파일을 검사한다.
+    const indexed = new Map(files.map(file => [file.url, file.response]));
+    const expectedUrls = [...new Set([...indexed.keys(), ...status.expectedUrls])];
+    const cached = await Promise.all(expectedUrls.map(async url => {
+      const entry = indexed.get(url) ?? await lookup(url);
+      return entry && isDataResponse(entry);
+    }));
     const fileCount = cached.filter(Boolean).length;
     return {
       ...status,
+      expectedUrls,
       fileCount,
-      failedCount: status.expectedUrls.length - fileCount,
+      failedCount: expectedUrls.length - fileCount,
       verified: true,
     };
   } catch {
-    return { ...status, verified: false };
+    return status;
   }
 }
 
@@ -85,53 +96,31 @@ async function requestPersistentStorage(): Promise<boolean> {
   return false;
 }
 
-/** index.json을 읽고 구별 파일 URL 목록을 만든다. index가 없으면 빈 배열. */
-async function listDistrictUrls(indexUrl: string, baseDir: string): Promise<string[]> {
-  try {
-    const res = await fetch(indexUrl, { cache: 'no-store' });
-    if (!res.ok) return [];
-    const index = await res.json() as { districts?: Record<string, number> };
-    if (!index?.districts) return [];
-    return Object.keys(index.districts).map(d => `${baseDir}/${d}.json`);
-  } catch {
-    return [];
-  }
+interface RegionFile {
+  url: string;
+  response?: Response;
 }
 
-/** 다운로드 대상 URL 목록 구성 */
-async function buildUrlList(city: string): Promise<string[]> {
-  const kr = CITY_TO_STATIC_PROVINCE[city] || '서울특별시';
-  const urls: string[] = [];
+function isDataResponse(response: Response): boolean {
+  return response.status === 200 && !response.headers.get('Content-Type')?.toLowerCase().includes('text/html');
+}
 
-  // 1. 소방용수시설
-  if (SPLIT_CITIES.has(kr)) {
-    const indexUrl = `/firewater/${kr}/index.json`;
-    urls.push(indexUrl);
-    urls.push(...await listDistrictUrls(indexUrl, `/firewater/${kr}`));
-  } else {
-    urls.push(`/firewater/${kr}.json`);
-  }
+async function listRegionFiles(city: string, loadIndex: (url: string) => Promise<Response | undefined>): Promise<RegionFile[]> {
+  if (!Object.hasOwn(CITY_TO_STATIC_PROVINCE, city)) throw new Error('지원하지 않는 지역입니다.');
+  const firewater = `/firewater/${CITY_TO_STATIC_PROVINCE[city]}`;
+  const directories = restroomDataDirectories(city);
+  const files: RegionFile[] = [{ url: '/data/tsunami.json' }, { url: `/data/civil/${city}.json` }];
+  if (isSplitCity(city)) directories.unshift(firewater);
+  else files.push({ url: `${firewater}.json` });
 
-  // 2. 공중화장실 (영문 도시키 디렉터리)
-  const restroomIndexUrl = `/data/restrooms/${city}/index.json`;
-  const restroomUrls = await listDistrictUrls(restroomIndexUrl, `/data/restrooms/${city}`);
-  if (restroomUrls.length > 0) {
-    urls.push(restroomIndexUrl, ...restroomUrls);
-  }
-  const restroomAddressPointIndexUrl = `/data/restroom-address-points/${city}/index.json`;
-  const restroomAddressPointUrls = await listDistrictUrls(
-    restroomAddressPointIndexUrl,
-    `/data/restroom-address-points/${city}`,
-  );
-  if (restroomAddressPointUrls.length > 0) {
-    urls.push(restroomAddressPointIndexUrl, ...restroomAddressPointUrls);
-  }
-
-  // 3. 대피소 (지진해일 전국 파일 + 민방위 지역 파일)
-  urls.push('/data/tsunami.json');
-  urls.push(`/data/civil/${city}.json`);
-
-  return urls;
+  const groups = await Promise.all(directories.map(async directory => {
+    const url = `${directory}/index.json`;
+    const response = await loadIndex(url);
+    if (!response) throw new Error(`${url} 지역 목록을 찾지 못했습니다.`);
+    const { districts } = await readDistrictIndex(url, response.clone());
+    return [{ url, response }, ...Object.keys(districts).map(d => ({ url: `${directory}/${d}.json` }))];
+  }));
+  return [...groups.flat(), ...files];
 }
 
 /**
@@ -148,25 +137,23 @@ export async function downloadRegionData(
 
   await requestPersistentStorage();
 
-  const urls = await buildUrlList(city);
-  if (urls.length === 0) {
-    throw new Error('다운로드할 지역 데이터를 찾지 못했습니다.');
-  }
+  const fetchLatest = (url: string) => fetch(url, { cache: 'reload' });
+  const files = await listRegionFiles(city, fetchLatest);
 
   const cache = await caches.open(DATA_CACHE);
   let done = 0;
   let failed = 0;
-  const total = urls.length;
+  const total = files.length;
 
-  const queue = [...urls];
+  const queue = [...files];
   const worker = async () => {
     while (queue.length > 0) {
-      const url = queue.shift();
-      if (!url) break;
+      const file = queue.shift();
+      if (!file) break;
+      const { url } = file;
       try {
-        // no-store로 받아 최신본을 캐시에 넣는다 (SWR 캐시 갱신과 동일 효과)
-        const res = await fetch(url, { cache: 'no-store' });
-        if (res.ok) {
+        const res = file.response ?? await fetchLatest(url);
+        if (isDataResponse(res)) {
           await cache.put(url, res);
         } else {
           failed += 1;
@@ -186,7 +173,7 @@ export async function downloadRegionData(
     downloadedAt: Date.now(),
     fileCount: total - failed,
     failedCount: failed,
-    expectedUrls: urls,
+    expectedUrls: files.map(file => file.url),
     verified: true,
   };
   saveRegionStatus(status);

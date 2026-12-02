@@ -185,3 +185,42 @@ test('온라인: 기본 렌더링 스모크', async ({ page }) => {
   await expect(page).toHaveTitle(/119 Helper/);
   await expect(page.getByText('대시보드').first()).toBeVisible({ timeout: 15_000 });
 });
+
+test('관할 데이터를 다시 받으면 이전 캐시를 건너뛰고 오프라인에서도 새 파일을 읽는다', async ({ page, context }) => {
+  await page.addInitScript(() => localStorage.setItem('119helper-city', 'sejong'));
+  await page.goto('/?tab=offline-readiness');
+  await waitForServiceWorkerControl(page);
+  const indexUrl = '/data/restroom-address-points/sejong/index.json';
+  await page.evaluate(async url => {
+    const cache = await caches.open('119-data-v2');
+    await cache.put(url, Response.json({ total: 1, districts: { 이전자료: 1 } }));
+  }, indexUrl);
+
+  await page.getByRole('button', { name: /데이터 받기/ }).click();
+  await expect(page.getByText('준비 완료', { exact: true })).toBeVisible();
+  await context.setOffline(true);
+  const districts = await page.evaluate(async url => {
+    const index = await (await fetch(url)).json();
+    return Promise.all(Object.entries(index.districts).map(async ([district, count]) => {
+      const file = await (await fetch(url.replace('index.json', district + '.json'))).json();
+      return { district, count, received: file.items.length };
+    }));
+  }, indexUrl);
+  expect(districts.length).toBeGreaterThan(0);
+  for (const entry of districts) {
+    expect(entry.district).not.toBe('이전자료');
+    expect(entry.received).toBe(entry.count);
+  }
+});
+
+test('데이터 파일을 직접 연 뒤에도 오프라인 시작 화면이 보존된다', async ({ page, context }) => {
+  await page.goto('/');
+  await waitForServiceWorkerControl(page);
+  await waitForCriticalChunksCached(page, CRITICAL_CHUNKS);
+  const response = await page.goto('/data/restrooms/sejong/index.json');
+  expect(response?.fromServiceWorker()).toBe(true);
+  expect(response?.headers()['content-type']).toContain('application/json');
+  await context.setOffline(true);
+  await page.goto('/');
+  await expect(page.getByText('대시보드').first()).toBeVisible();
+});

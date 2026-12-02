@@ -200,7 +200,11 @@ self.addEventListener('fetch', (event) => {
       (async () => {
         try {
           const fresh = await fetch(request);
-          event.waitUntil(safeCachePut(SHELL_CACHE, '/index.html', fresh.clone()));
+          if ((url.pathname === '/' || url.pathname === '/index.html')
+            && fresh.status === 200 && !fresh.redirected
+            && fresh.headers.get('Content-Type')?.split(';')[0].trim().toLowerCase() === 'text/html') {
+            event.waitUntil(safeCachePut(SHELL_CACHE, '/index.html', fresh.clone()));
+          }
           return fresh;
         } catch {
           const cache = await caches.open(SHELL_CACHE);
@@ -244,6 +248,8 @@ self.addEventListener('fetch', (event) => {
   // 그 외 정적 파일(데이터 JSON·이미지): stale-while-revalidate
   // 캐시가 있으면 즉시 응답하고 백그라운드에서 갱신 (오프라인이면 캐시만)
   if (isStaticFile(url)) {
+    // 관할 데이터의 명시적 다운로드는 페이지가 새 응답을 확인하고 직접 저장한다.
+    if (request.cache === 'reload' && (url.pathname.startsWith('/data/') || url.pathname.startsWith('/firewater/'))) return;
     event.respondWith(
       (async () => {
         const cache = await caches.open(DATA_CACHE);
