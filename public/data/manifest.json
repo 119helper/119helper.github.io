@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "generatedAt": "2026-12-04T02:31:04.042Z",
+  "generatedAt": "2026-12-05T09:45:10.247Z",
   "datasets": {
     "civil": {
       "label": "민방위 대피시설",
@@ -43,15 +43,15 @@
       "sourceMetadataUrl": "https://www.safetydata.go.kr/disaster-data/getApiView?dataSn=1340",
       "legacyCatalogUrl": "https://www.data.go.kr/data/15138870/openapi.do",
       "apiUrl": "https://www.safetydata.go.kr/V2/api/DSSP-IF-10944",
-      "sourceDate": "2026-12-04",
+      "sourceDate": "2026-12-05",
       "sourceDateLabel": "안전데이터 원본 갱신일",
       "sourceDateSource": "재난안전데이터공유플랫폼 상세 메타데이터 updtymd",
       "updateInterval": "1일",
       "sourceDepartment": "지진방재관리과",
       "sourceContact": "044-205-5192",
       "interfaceId": "DSSP-IF-10944",
-      "generatedAt": "2026-12-04T02:31:04.042Z",
-      "verifiedAt": "2026-12-04T02:31:04.042Z",
+      "generatedAt": "2026-12-05T09:45:10.247Z",
+      "verifiedAt": "2026-12-05T09:45:10.247Z",
       "verificationMethod": "official-api-full-row-scan",
       "contentHashAlgorithm": "sha256:stable-id+canonical-json-v1",
       "contentSha256": "b8a75dc62952b3be0ebf5c2b534ed9be6f426d7da92264de8c26e3f67bee37ba",
@@ -105,7 +105,7 @@
           "activeTotal": 647,
           "uniqueComparisonKeys": 647,
           "duplicateComparisonKeys": 0,
-          "latestSourceModifyAt": "2026-12-03T16:10:55.000Z",
+          "latestSourceModifyAt": "2026-12-04T16:10:55.000Z",
           "regionCounts": {
             "강원특별자치도": 185,
             "경상북도": 361,
