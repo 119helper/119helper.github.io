@@ -1,8 +1,8 @@
 {
   "version": 2,
-  "generatedAt": "2026-12-08T05:07:24.204Z",
+  "generatedAt": "2026-12-09T01:54:31.956Z",
   "latestCompleteYear": "2025",
-  "latestDataThrough": "2026-12-07",
+  "latestDataThrough": "2026-12-08",
   "source": {
     "name": "소방청 국가화재정보시스템(NFDS)",
     "url": "https://www.nfds.go.kr/stat/general.do",
@@ -2078,7 +2078,7 @@
           "injuries": 16
         }
       ],
-      "collectedAt": "2026-12-08T05:07:24.204Z"
+      "collectedAt": "2026-12-09T01:54:31.956Z"
     },
     "2025": {
       "year": "2025",
@@ -4143,97 +4143,97 @@
           "injuries": 17
         }
       ],
-      "collectedAt": "2026-12-08T05:07:24.204Z"
+      "collectedAt": "2026-12-09T01:54:31.956Z"
     },
     "2026": {
       "year": "2026",
       "coverageType": "partial",
       "periodStart": "2026-01-01",
-      "dataThrough": "2026-12-07",
-      "totalRecords": 37726,
+      "dataThrough": "2026-12-08",
+      "totalRecords": 37813,
       "propertyDamageUnit": "thousandWon",
       "regionalMonthlyGranularity": "sido-month",
       "regionalClassification": {
-        "classifiedCount": 37496,
-        "unclassifiedCount": 230
+        "classifiedCount": 37580,
+        "unclassifiedCount": 233
       },
       "summary": {
-        "totalFires": 37726,
-        "totalDeaths": 302,
-        "totalInjuries": 2360,
-        "totalCasualties": 2662,
-        "totalPropertyDamage": 1068910816
+        "totalFires": 37813,
+        "totalDeaths": 303,
+        "totalInjuries": 2364,
+        "totalCasualties": 2667,
+        "totalPropertyDamage": 1072106799
       },
       "bySido": [
         {
           "name": "경기도",
-          "count": 7991,
+          "count": 8008,
           "deaths": 49,
           "injuries": 530,
-          "propertyDamage": 450362516
+          "propertyDamage": 453095197
         },
         {
           "name": "서울특별시",
-          "count": 5791,
+          "count": 5804,
           "deaths": 41,
-          "injuries": 329,
-          "propertyDamage": 17158807
+          "injuries": 330,
+          "propertyDamage": 17182102
         },
         {
           "name": "경상남도",
-          "count": 3591,
+          "count": 3599,
           "deaths": 20,
           "injuries": 182,
-          "propertyDamage": 39788232
+          "propertyDamage": 39799317
         },
         {
           "name": "경상북도",
-          "count": 2944,
+          "count": 2948,
           "deaths": 35,
           "injuries": 225,
-          "propertyDamage": 67086767
+          "propertyDamage": 67111224
         },
         {
           "name": "부산광역시",
-          "count": 2215,
+          "count": 2219,
           "deaths": 16,
           "injuries": 76,
-          "propertyDamage": 7220230
+          "propertyDamage": 7226868
         },
         {
           "name": "전라북도",
-          "count": 2034,
+          "count": 2037,
           "deaths": 10,
           "injuries": 99,
-          "propertyDamage": 23298172
+          "propertyDamage": 23308021
         },
         {
           "name": "충청남도",
-          "count": 2004,
+          "count": 2011,
           "deaths": 19,
           "injuries": 92,
-          "propertyDamage": 39952767
+          "propertyDamage": 40005804
         },
         {
           "name": "강원특별자치도",
-          "count": 1722,
+          "count": 1724,
           "deaths": 12,
-          "injuries": 130,
-          "propertyDamage": 24079858
+          "injuries": 132,
+          "propertyDamage": 24088469
         },
         {
           "name": "전남광주통합특별시",
-          "count": 1512,
+          "count": 1524,
           "deaths": 17,
           "injuries": 64,
-          "propertyDamage": 18728128
+          "propertyDamage": 18760699
         },
         {
           "name": "충청북도",
-          "count": 1355,
-          "deaths": 11,
+          "count": 1359,
+          "deaths": 12,
           "injuries": 126,
-          "propertyDamage": 74512852
+          "propertyDamage": 74609575
         },
         {
           "name": "전라남도",
@@ -4244,38 +4244,38 @@
         },
         {
           "name": "대구광역시",
-          "count": 1207,
+          "count": 1209,
           "deaths": 10,
           "injuries": 119,
-          "propertyDamage": 23080638
+          "propertyDamage": 23081103
         },
         {
           "name": "인천광역시",
-          "count": 1130,
+          "count": 1132,
           "deaths": 12,
           "injuries": 92,
-          "propertyDamage": 38573415
+          "propertyDamage": 38573615
         },
         {
           "name": "울산광역시",
-          "count": 930,
+          "count": 931,
           "deaths": 6,
           "injuries": 45,
-          "propertyDamage": 29527863
+          "propertyDamage": 29599374
         },
         {
           "name": "대전광역시",
-          "count": 864,
+          "count": 867,
           "deaths": 25,
           "injuries": 128,
-          "propertyDamage": 58243315
+          "propertyDamage": 58309604
         },
         {
           "name": "제주특별자치도",
-          "count": 497,
+          "count": 498,
           "deaths": 4,
           "injuries": 24,
-          "propertyDamage": 11152108
+          "propertyDamage": 11154582
         },
         {
           "name": "광주광역시",
@@ -4286,31 +4286,31 @@
         },
         {
           "name": "세종특별자치시",
-          "count": 206,
+          "count": 207,
           "deaths": 0,
           "injuries": 9,
-          "propertyDamage": 5223351
+          "propertyDamage": 5228690
         },
         {
           "name": "지역 미분류",
-          "count": 230,
+          "count": 233,
           "deaths": 3,
-          "injuries": 19,
-          "propertyDamage": 125275518
+          "injuries": 20,
+          "propertyDamage": 125326276
         }
       ],
       "byFireType": [
         {
           "name": "건축,구조물",
-          "count": 23326
+          "count": 23398
         },
         {
           "name": "기타(쓰레기 화재등)",
-          "count": 8442
+          "count": 8447
         },
         {
           "name": "자동차,철도차량",
-          "count": 4654
+          "count": 4664
         },
         {
           "name": "임야",
@@ -4328,47 +4328,47 @@
       "byPlace": [
         {
           "name": "야외",
-          "count": 8179
+          "count": 8184
         },
         {
           "name": "공동주택",
-          "count": 4853
+          "count": 4869
         },
         {
           "name": "단독주택",
-          "count": 4844
+          "count": 4860
         },
         {
           "name": "자동차",
-          "count": 4192
+          "count": 4201
         },
         {
           "name": "음식점",
-          "count": 2304
+          "count": 2310
         },
         {
           "name": "공장시설",
-          "count": 1935
+          "count": 1939
         },
         {
           "name": "기타건축물",
-          "count": 1682
+          "count": 1686
         },
         {
           "name": "창고시설",
-          "count": 1288
+          "count": 1290
         },
         {
           "name": "일반업무",
-          "count": 998
+          "count": 1002
         },
         {
           "name": "판매시설",
-          "count": 940
+          "count": 945
         },
         {
           "name": "동식물시설",
-          "count": 855
+          "count": 858
         },
         {
           "name": "들불",
@@ -4376,7 +4376,7 @@
         },
         {
           "name": "일상서비스",
-          "count": 647
+          "count": 652
         },
         {
           "name": "기타주택",
@@ -4392,11 +4392,11 @@
         },
         {
           "name": "건설기계",
-          "count": 285
+          "count": 286
         },
         {
           "name": "작업장",
-          "count": 275
+          "count": 276
         },
         {
           "name": "도로",
@@ -4408,7 +4408,7 @@
         },
         {
           "name": "위생시설",
-          "count": 187
+          "count": 188
         },
         {
           "name": "학교",
@@ -4416,7 +4416,7 @@
         },
         {
           "name": "의료시설",
-          "count": 169
+          "count": 170
         },
         {
           "name": "농업기계",
@@ -4428,7 +4428,7 @@
         },
         {
           "name": "종교시설",
-          "count": 147
+          "count": 149
         },
         {
           "name": "연구,학원",
@@ -4440,11 +4440,11 @@
         },
         {
           "name": "운동시설",
-          "count": 115
+          "count": 116
         },
         {
           "name": "오락시설",
-          "count": 114
+          "count": 115
         },
         {
           "name": "선박",
@@ -4530,35 +4530,35 @@
       "byCause": [
         {
           "name": "부주의",
-          "count": 17460
+          "count": 17484
         },
         {
           "name": "전기적 요인",
-          "count": 10678
+          "count": 10711
         },
         {
           "name": "미상",
-          "count": 3355
+          "count": 3362
         },
         {
           "name": "기계적 요인",
-          "count": 3201
+          "count": 3212
         },
         {
           "name": "화학적 요인",
-          "count": 1322
-        },
-        {
-          "name": "교통사고",
-          "count": 381
+          "count": 1324
         },
         {
           "name": "기타",
-          "count": 380
+          "count": 383
+        },
+        {
+          "name": "교통사고",
+          "count": 382
         },
         {
           "name": "방화",
-          "count": 277
+          "count": 278
         },
         {
           "name": "방화의심",
@@ -4566,15 +4566,15 @@
         },
         {
           "name": "자연적인 요인",
-          "count": 198
+          "count": 201
         },
         {
           "name": "제품결함",
-          "count": 124
+          "count": 125
         },
         {
           "name": "가스누출(폭발)",
-          "count": 110
+          "count": 111
         }
       ],
       "byMonth": [
@@ -5674,14 +5674,14 @@
           "count": 3200,
           "deaths": 22,
           "injuries": 192,
-          "propertyDamage": 69230521,
+          "propertyDamage": 69231973,
           "bySido": [
             {
               "name": "경기도",
               "count": 624,
               "deaths": 2,
               "injuries": 54,
-              "propertyDamage": 36965041
+              "propertyDamage": 36966493
             },
             {
               "name": "서울특별시",
@@ -5804,14 +5804,14 @@
           "count": 3158,
           "deaths": 23,
           "injuries": 213,
-          "propertyDamage": 57673452,
+          "propertyDamage": 57665314,
           "bySido": [
             {
               "name": "경기도",
               "count": 624,
               "deaths": 5,
               "injuries": 55,
-              "propertyDamage": 20860792
+              "propertyDamage": 20852654
             },
             {
               "name": "서울특별시",
@@ -5931,45 +5931,45 @@
           "month": "11월",
           "periodStart": "2026-11-01",
           "dataThrough": "2026-11-30",
-          "count": 2787,
+          "count": 2791,
           "deaths": 24,
-          "injuries": 234,
-          "propertyDamage": 34764036,
+          "injuries": 235,
+          "propertyDamage": 34871288,
           "bySido": [
             {
               "name": "경기도",
               "count": 593,
               "deaths": 4,
               "injuries": 43,
-              "propertyDamage": 12053738
+              "propertyDamage": 12078210
             },
             {
               "name": "서울특별시",
-              "count": 461,
+              "count": 462,
               "deaths": 5,
               "injuries": 19,
-              "propertyDamage": 895303
+              "propertyDamage": 895065
             },
             {
               "name": "경상남도",
               "count": 232,
               "deaths": 1,
               "injuries": 20,
-              "propertyDamage": 3587087
+              "propertyDamage": 3589726
             },
             {
               "name": "전남광주통합특별시",
               "count": 221,
               "deaths": 3,
               "injuries": 14,
-              "propertyDamage": 2876561
+              "propertyDamage": 2873746
             },
             {
               "name": "경상북도",
-              "count": 213,
+              "count": 214,
               "deaths": 0,
               "injuries": 24,
-              "propertyDamage": 4051070
+              "propertyDamage": 4068204
             },
             {
               "name": "부산광역시",
@@ -5983,21 +5983,21 @@
               "count": 149,
               "deaths": 2,
               "injuries": 30,
-              "propertyDamage": 2396094
+              "propertyDamage": 2396127
             },
             {
               "name": "충청남도",
-              "count": 146,
+              "count": 147,
               "deaths": 0,
               "injuries": 9,
-              "propertyDamage": 2041213
+              "propertyDamage": 2076340
             },
             {
               "name": "전라북도",
               "count": 141,
               "deaths": 1,
               "injuries": 16,
-              "propertyDamage": 1135576
+              "propertyDamage": 1135777
             },
             {
               "name": "충청북도",
@@ -6050,140 +6050,140 @@
             },
             {
               "name": "지역 미분류",
-              "count": 33,
+              "count": 34,
               "deaths": 0,
-              "injuries": 1,
-              "propertyDamage": 91246
+              "injuries": 2,
+              "propertyDamage": 121945
             }
           ]
         },
         {
           "month": "12월",
           "periodStart": "2026-12-01",
-          "dataThrough": "2026-12-07",
-          "count": 585,
-          "deaths": 4,
-          "injuries": 31,
-          "propertyDamage": 5848040,
+          "dataThrough": "2026-12-08",
+          "count": 668,
+          "deaths": 5,
+          "injuries": 34,
+          "propertyDamage": 8943457,
           "bySido": [
             {
               "name": "경기도",
-              "count": 120,
+              "count": 137,
               "deaths": 0,
               "injuries": 13,
-              "propertyDamage": 967994
+              "propertyDamage": 3682889
             },
             {
               "name": "서울특별시",
-              "count": 97,
+              "count": 109,
               "deaths": 1,
-              "injuries": 5,
-              "propertyDamage": 179336
-            },
-            {
-              "name": "경상북도",
-              "count": 56,
-              "deaths": 0,
-              "injuries": 2,
-              "propertyDamage": 684372
+              "injuries": 6,
+              "propertyDamage": 202869
             },
             {
               "name": "전남광주통합특별시",
-              "count": 48,
+              "count": 60,
               "deaths": 0,
               "injuries": 0,
-              "propertyDamage": 421094
+              "propertyDamage": 456480
+            },
+            {
+              "name": "경상북도",
+              "count": 59,
+              "deaths": 0,
+              "injuries": 2,
+              "propertyDamage": 691695
             },
             {
               "name": "경상남도",
-              "count": 47,
+              "count": 55,
               "deaths": 2,
               "injuries": 2,
-              "propertyDamage": 718652
+              "propertyDamage": 727098
             },
             {
               "name": "부산광역시",
-              "count": 31,
+              "count": 35,
               "deaths": 1,
               "injuries": 3,
-              "propertyDamage": 52232
+              "propertyDamage": 58870
             },
             {
               "name": "전라북도",
-              "count": 28,
+              "count": 31,
               "deaths": 0,
               "injuries": 0,
-              "propertyDamage": 463997
+              "propertyDamage": 473645
             },
             {
               "name": "충청남도",
-              "count": 25,
+              "count": 31,
               "deaths": 0,
               "injuries": 0,
-              "propertyDamage": 167928
+              "propertyDamage": 185838
             },
             {
               "name": "충청북도",
-              "count": 24,
-              "deaths": 0,
+              "count": 28,
+              "deaths": 1,
               "injuries": 0,
-              "propertyDamage": 1356307
+              "propertyDamage": 1453030
             },
             {
               "name": "강원특별자치도",
-              "count": 22,
+              "count": 24,
               "deaths": 0,
-              "injuries": 1,
-              "propertyDamage": 105753
+              "injuries": 3,
+              "propertyDamage": 114331
             },
             {
               "name": "대구광역시",
-              "count": 20,
+              "count": 22,
               "deaths": 0,
               "injuries": 0,
-              "propertyDamage": 454916
+              "propertyDamage": 455381
             },
             {
               "name": "울산광역시",
-              "count": 19,
+              "count": 20,
               "deaths": 0,
               "injuries": 0,
-              "propertyDamage": 43151
+              "propertyDamage": 114662
             },
             {
               "name": "대전광역시",
-              "count": 14,
+              "count": 17,
               "deaths": 0,
               "injuries": 1,
-              "propertyDamage": 42743
+              "propertyDamage": 109032
             },
             {
               "name": "인천광역시",
-              "count": 11,
+              "count": 13,
               "deaths": 0,
               "injuries": 4,
-              "propertyDamage": 22397
+              "propertyDamage": 22597
             },
             {
               "name": "제주특별자치도",
-              "count": 10,
+              "count": 11,
               "deaths": 0,
               "injuries": 0,
-              "propertyDamage": 44235
+              "propertyDamage": 46709
             },
             {
               "name": "세종특별자치시",
-              "count": 5,
+              "count": 6,
               "deaths": 0,
               "injuries": 0,
-              "propertyDamage": 51421
+              "propertyDamage": 56760
             },
             {
               "name": "지역 미분류",
-              "count": 8,
+              "count": 10,
               "deaths": 0,
               "injuries": 0,
-              "propertyDamage": 71512
+              "propertyDamage": 91571
             }
           ]
         }
@@ -6197,7 +6197,7 @@
         {
           "name": "서울특별시",
           "deaths": 41,
-          "injuries": 329
+          "injuries": 330
         },
         {
           "name": "경상북도",
@@ -6217,11 +6217,11 @@
         {
           "name": "강원특별자치도",
           "deaths": 12,
-          "injuries": 130
+          "injuries": 132
         },
         {
           "name": "충청북도",
-          "deaths": 11,
+          "deaths": 12,
           "injuries": 126
         },
         {
@@ -6272,7 +6272,7 @@
         {
           "name": "지역 미분류",
           "deaths": 3,
-          "injuries": 19
+          "injuries": 20
         },
         {
           "name": "광주광역시",
@@ -6285,7 +6285,7 @@
           "injuries": 9
         }
       ],
-      "collectedAt": "2026-12-08T05:07:24.204Z"
+      "collectedAt": "2026-12-09T01:54:31.956Z"
     }
   }
 }
